@@ -199,7 +199,10 @@ const AUTO_WB_MIN_LUMA: f64 = 0.02;
 const AUTO_WB_MAX_CHANNEL: f32 = 0.95;
 const AUTO_WB_SAT_CUTOFF: f64 = 0.6;
 const AUTO_WB_MINKOWSKI_P: f64 = 4.0;
-const AUTO_WB_MIN_WEIGHT: f64 = 1.0;
+/// Minimum average weight per pixel. Below this the scene has too few
+/// near-neutral pixels to judge (e.g. it is lit by one coloured light), so the
+/// white balance is left as shot.
+const AUTO_WB_MIN_WEIGHT_SHARE: f64 = 0.05;
 
 /// Estimates the scene illuminant with a "shades of gray" average that favours
 /// near-neutral, well-exposed pixels. Clipped and near-black pixels are ignored,
@@ -247,7 +250,8 @@ fn estimate_auto_white_balance(
         }
     }
 
-    if total_weight < AUTO_WB_MIN_WEIGHT {
+    let pixel_count = (width as f64 * height as f64).max(1.0);
+    if total_weight / pixel_count < AUTO_WB_MIN_WEIGHT_SHARE {
         return None;
     }
 
