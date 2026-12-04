@@ -526,7 +526,22 @@
         "hideFromPanel": "Hide from Panel",
         "resetAdjustments": "Reset Adjustments",
         "showInPanel": "Show in Panel",
-        "toggleAnalytics": "Toggle Analytics Display"
+        "toggleAnalytics": "Toggle Analytics Display",
+        "proAutoEdit": "Pro Auto Edit (tone, white balance, straighten and subtle masks)"
+      },
+      "proAutoEdit": {
+        "label": "Pro Auto Edit",
+        "working": "Pro auto edit: analysing photo and building masks…",
+        "done": "Pro auto edit applied. Each mask is listed in the Masks panel if you want to fine-tune it.",
+        "doneWithSkipped": "Pro auto edit applied. Skipped (AI model unavailable): {{masks}}",
+        "failed": "Pro auto edit failed: {{error}}",
+        "masks": {
+          "subject": "Pro · Subject",
+          "background": "Pro · Background",
+          "sky": "Pro · Sky",
+          "topGradient": "Pro · Top Gradient",
+          "vignette": "Pro · Vignette"
+        }
       }
     },
     "ai": {

@@ -193,3 +193,107 @@ pub async fn sample_white_balance(
     .await
     .map_err(|e| format!("Task execution failed: {}", e))?
 }
+
+const AUTO_WB_MAX_DIM: u32 = 512;
+const AUTO_WB_MIN_LUMA: f64 = 0.02;
+const AUTO_WB_MAX_CHANNEL: f32 = 0.95;
+const AUTO_WB_SAT_CUTOFF: f64 = 0.6;
+const AUTO_WB_MINKOWSKI_P: f64 = 4.0;
+const AUTO_WB_MIN_WEIGHT: f64 = 1.0;
+
+/// Estimates the scene illuminant with a "shades of gray" average that favours
+/// near-neutral, well-exposed pixels. Clipped and near-black pixels are ignored,
+/// and strongly coloured pixels count less, so a large coloured area (grass, a
+/// red wall) pulls the estimate less than it would in a plain gray-world average.
+fn estimate_auto_white_balance(
+    image: &DynamicImage,
+    is_raw: bool,
+    as_shot: WhiteBalance,
+) -> Option<WhiteBalance> {
+    let small = crate::render::image_processing::downscale_f32_image(
+        image,
+        AUTO_WB_MAX_DIM,
+        AUTO_WB_MAX_DIM,
+    );
+    let small = DynamicImage::ImageRgb32F(small.to_rgb32f());
+    let (width, height) = small.dimensions();
+
+    let mut sum = [0.0f64; 3];
+    let mut total_weight = 0.0f64;
+
+    for y in 0..height {
+        for x in 0..width {
+            let Some(rgb) = read_linear_rgb(&small, x, y, is_raw) else {
+                continue;
+            };
+            let max_c = rgb[0].max(rgb[1]).max(rgb[2]);
+            if max_c >= AUTO_WB_MAX_CHANNEL {
+                continue;
+            }
+            let luma = (rgb[0] as f64 + rgb[1] as f64 + rgb[2] as f64) / 3.0;
+            if luma < AUTO_WB_MIN_LUMA {
+                continue;
+            }
+            let min_c = rgb[0].min(rgb[1]).min(rgb[2]);
+            let sat = ((max_c - min_c) / max_c.max(1e-6)) as f64;
+            let weight = (1.0 - sat / AUTO_WB_SAT_CUTOFF).clamp(0.0, 1.0);
+            if weight <= 0.0 {
+                continue;
+            }
+            for c in 0..3 {
+                sum[c] += weight * (rgb[c] as f64).powf(AUTO_WB_MINKOWSKI_P);
+            }
+            total_weight += weight;
+        }
+    }
+
+    if total_weight < AUTO_WB_MIN_WEIGHT {
+        return None;
+    }
+
+    let avg = sum.map(|s| (s / total_weight).powf(1.0 / AUTO_WB_MINKOWSKI_P));
+    if avg.iter().any(|c| !c.is_finite() || *c <= 0.0) {
+        return None;
+    }
+    white_balance::pick_white_balance(avg, as_shot)
+}
+
+/// Returns the estimated neutral white balance (absolute temperature and tint),
+/// or `None` when the image has too few usable pixels to judge.
+#[tauri::command]
+pub async fn calculate_auto_white_balance(
+    js_adjustments: Option<Value>,
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<WhiteBalance>, String> {
+    let loaded_image = state
+        .original_image
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("No original image loaded")?;
+    let adjustments = js_adjustments.unwrap_or_default();
+    let converted = crate::adjustments::negative_conversion::is_enabled(&adjustments)
+        .then(|| cached_patched_image(&state, &loaded_image.image, &adjustments))
+        .flatten();
+
+    tokio::task::spawn_blocking(move || {
+        let image = match &converted {
+            Some(image) => Cow::Borrowed(image.as_ref()),
+            None => crate::adjustments::negative_conversion::apply_negative_conversion(
+                Cow::Borrowed(loaded_image.image.as_ref()),
+                loaded_image.is_raw,
+                &adjustments,
+            ),
+        };
+        estimate_auto_white_balance(
+            &image,
+            crate::adjustments::negative_conversion::effective_is_raw(
+                loaded_image.is_raw,
+                &adjustments,
+            ),
+            loaded_image.as_shot.white_balance,
+        )
+    })
+    .await
+    .map_err(|e| format!("Task execution failed: {}", e))
+}

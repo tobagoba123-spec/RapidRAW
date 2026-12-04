@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo } from 'react';
-import { RotateCcw, PencilSparkles, ChartArea, LayoutList } from 'lucide-react';
+import { RotateCcw, PencilSparkles, ChartArea, LayoutList, WandSparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +31,7 @@ import { getOpenImageDefaults } from '../../../utils/developDefaults';
 import { useUIStore } from '../../../store/useUIStore';
 import { buildAutoAdjustModeOptions, useEditorActions } from '../../../hooks/useEditorActions';
 import { useWaveformControls } from '../../../hooks/useWaveformControls';
+import { useProAutoEdit } from '../../../hooks/useProAutoEdit';
 import { useShortcut } from '../../../hooks/useShortcuts';
 import type { ParseKeys } from 'i18next';
 
@@ -51,6 +52,7 @@ export default function Controls() {
   const { isResizingWaveform, onToggleWaveform, setActiveWaveformChannel, handleWaveformResize } =
     useWaveformControls();
   const { setAdjustments, handleAutoAdjustments, handleLutSelect } = useEditorActions();
+  const { handleProAutoEdit } = useProAutoEdit();
 
   const { appSettings, theme } = useSettingsStore(
     useShallow((state) => ({
@@ -240,6 +242,14 @@ export default function Controls() {
           data-tooltip={t('editor.adjustments.tooltips.autoAdjust')}
         >
           <PencilSparkles size={18} />
+        </button>
+        <button
+          className="p-2 rounded-full hover:bg-surface disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          disabled={!selectedImage}
+          onClick={() => handleProAutoEdit()}
+          data-tooltip={t('editor.adjustments.tooltips.proAutoEdit')}
+        >
+          <WandSparkles size={18} />
         </button>
         <button
           className={clsx(
